@@ -49,8 +49,12 @@ SingBoxOutbound nodeToSingBox(ProxyNode n, {String tag = 'proxy'}) {
       return SingBoxOutbound({
         ...base('vmess'),
         'uuid': n.uuid,
-        'security': (n.vmessCipher == null || n.vmessCipher!.isEmpty)
-            ? 'auto'
+        // «auto» sing-box отправляет так, что Xray 26 отвечает
+        // «unknown security type» — выбираем шифр сами, как клиент Xray.
+        'security': (n.vmessCipher == null ||
+                n.vmessCipher!.isEmpty ||
+                n.vmessCipher == 'auto')
+            ? 'aes-128-gcm'
             : n.vmessCipher,
         'alter_id': n.alterId ?? 0,
         'packet_encoding': 'xudp',
