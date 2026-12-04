@@ -5,7 +5,7 @@
 <h1 align="center">Bear VPN</h1>
 
 <p align="center">
-  Клиент VPN для Windows, macOS, Linux и Android на ядре Xray.<br>
+  Клиент VPN для Windows, macOS, Linux и Android на ядрах Xray и sing-box.<br>
   Добавление серверов по ссылке, QR-коду, файлу или подписке — в одно касание.
 </p>
 
@@ -37,6 +37,7 @@
 
 **Подключение**
 - Протоколы: VLESS (Reality, XHTTP, WS, gRPC…), VMess, Trojan, Shadowsocks, Hysteria2, SOCKS.
+- Два ядра на выбор: Xray и sing-box (как в Hiddify). С sing-box работают также TUIC, WireGuard и HTTP-прокси.
 - Режимы: «Прокси» (только локальный порт), «Системный прокси» (Windows, macOS, Linux), «VPN» (весь трафик: Android; Windows и macOS — с паролем/правами администратора).
 - При отключении, закрытии и после сбоя системный прокси возвращается как был (Windows, macOS, GNOME/KDE на Linux).
 - Задержка (пинг), скорость и объём трафика, значок состояния в трее Windows.
