@@ -10,6 +10,7 @@ import 'package:smv_link_parser/smv_link_parser.dart';
 import 'core_tweaks.dart';
 import 'linux_core.dart';
 import 'mac_tun.dart';
+import 'singbox_android.dart';
 import 'singbox_core.dart';
 import 'unix_proxy_guard.dart';
 import 'windows_proxy_guard.dart';
@@ -102,6 +103,15 @@ class VpnController extends ChangeNotifier {
       }
       return;
     }
+    if (Platform.isAndroid && await SingBoxAndroid.running) {
+      // Приложение перезапустили, а VPN sing-box продолжает работать.
+      _activeCore = CoreKind.singbox;
+      _activeMode = ConnectionMode.vpn;
+      SingBoxAndroid.listen(onStopped: _onSingBoxAndroidStopped);
+      state = VpnState.connected;
+      notifyListeners();
+      return;
+    }
     if (!Platform.isWindows) {
       // Android: VPN-служба живёт отдельно от экрана. После сворачивания или
       // перезапуска приложения сразу подписываемся на её статусы, чтобы
@@ -156,6 +166,10 @@ class VpnController extends ChangeNotifier {
   }
 
   void _onStatus(VlessStatus s) {
+    // Android: сейчас работает служба sing-box, статусы Xray не про неё.
+    if (_activeCore == CoreKind.singbox && state != VpnState.disconnected) {
+      return;
+    }
     final next = switch (s.connectionState) {
       VlessConnectionState.connected => VpnState.connected,
       VlessConnectionState.connecting => VpnState.connecting,
@@ -302,8 +316,10 @@ class VpnController extends ChangeNotifier {
     }
   }
 
-  /// Подключение идёт через sing-box (только компьютеры).
-  bool get _useSingBox => proxyOnlyMode && settings.core == CoreKind.singbox;
+  /// Подключение идёт через sing-box: компьютеры, а на Android — режим VPN.
+  bool get _useSingBox =>
+      settings.core == CoreKind.singbox &&
+      (proxyOnlyMode || (Platform.isAndroid && mode == ConnectionMode.vpn));
   CoreKind? _activeCore;
   int? _clashPort;
 
@@ -330,7 +346,11 @@ class VpnController extends ChangeNotifier {
       if (_useSingBox) {
         _startLog.clear();
         _activeCore = CoreKind.singbox;
-        await _connectSingBox(node);
+        if (Platform.isAndroid) {
+          await _connectSingBoxAndroid(node);
+        } else {
+          await _connectSingBox(node);
+        }
         return;
       }
       _activeCore = CoreKind.xray;
@@ -564,6 +584,82 @@ class VpnController extends ChangeNotifier {
   }
 
   /// Подключение через sing-box: отдельный процесс рядом с приложением.
+  /// Android: sing-box в своей VPN-службе. Связь проверяем так же, как на
+  /// компьютерах, — запросом через локальный порт ядра.
+  Future<void> _connectSingBoxAndroid(ProxyNode node) async {
+    try {
+      await _vless.stopVless().timeout(const Duration(seconds: 5));
+    } catch (_) {}
+    await SingBoxAndroid.stop();
+    info = null;
+    upload = download = uploadSpeed = downloadSpeed = 0;
+    _metricsOk = false;
+    _metricsPort = null;
+
+    final mixed = await _freePort();
+    final clash = await _freePort();
+    _probePort = mixed;
+    _clashPort = clash;
+    httpPort = mixed;
+    socksPort = mixed;
+
+    final extras = <ProxyNode>[];
+    if (settings.multiServer && multiServerAvailable && poolFor != null) {
+      for (final n in poolFor!(node)) {
+        if (n.id == node.id || n.protocol == ProxyProtocol.amneziawg) continue;
+        extras.add(n);
+      }
+    }
+    _activeHosts = [node.server, for (final n in extras) n.server];
+    final config = buildSingBoxConfig(
+      node: node,
+      mixedPort: mixed,
+      clashPort: clash,
+      settings: settings,
+      extras: extras,
+      tun: true,
+      log: _startLog,
+    );
+    activeServers = 1 +
+        RegExp(r'"tag": "proxy-\d+"').allMatches(config).length;
+    _startLog.add('ядро: sing-box (Android)');
+    _startLog.add('порт HTTP/SOCKS5: $mixed, статистика: $clash');
+
+    final nodeId = node.id;
+    SingBoxAndroid.listen(onStopped: _onSingBoxAndroidStopped);
+    await SingBoxAndroid.start(config);
+    _startLog.add('sing-box: служба запускается');
+    unawaited(_confirmByProbe(nodeId));
+    _watchdog?.cancel();
+    _watchdog = Timer(const Duration(seconds: 25), () {
+      if (state == VpnState.connecting && activeNodeId == nodeId) {
+        final out = SingBoxAndroid.recentOutput.isEmpty
+            ? ''
+            : '\n${SingBoxAndroid.recentOutput.last}';
+        error = 'За 25 секунд связь через сервер не появилась.$out';
+        notifyListeners();
+      }
+    });
+  }
+
+  /// Служба sing-box остановилась сама (уведомление, ошибка ядра).
+  void _onSingBoxAndroidStopped(String? err) {
+    if (_activeCore != CoreKind.singbox ||
+        state == VpnState.disconnected ||
+        state == VpnState.disconnecting) {
+      return;
+    }
+    if (err != null) error = 'sing-box: $err';
+    _activeMode = null;
+    _stopStats();
+    _watchdog?.cancel();
+    _ticker?.cancel();
+    _connectedAt = null;
+    state = VpnState.disconnected;
+    activeNodeId = null;
+    notifyListeners();
+  }
+
   Future<void> _connectSingBox(ProxyNode node) async {
     final vpnMode = mode == ConnectionMode.vpn;
     if (vpnMode && !await isWindowsAdmin()) {
@@ -944,7 +1040,9 @@ class VpnController extends ChangeNotifier {
       // поэтому ждём дольше и процесс не убиваем.
       if (Platform.isMacOS) await MacTun.down();
       final winVpn = Platform.isWindows && _activeMode == ConnectionMode.vpn;
-      if (_activeCore == CoreKind.singbox) {
+      if (_activeCore == CoreKind.singbox && Platform.isAndroid) {
+        await SingBoxAndroid.stop();
+      } else if (_activeCore == CoreKind.singbox) {
         await SingBoxProcess.stop();
       } else if (Platform.isLinux) {
         await LinuxXray.stop();
@@ -981,7 +1079,7 @@ class VpnController extends ChangeNotifier {
       ..writeln('Платформа: ${Platform.operatingSystem} '
           '${Platform.operatingSystemVersion}')
       ..writeln('Режим: ${mode.label}')
-      ..writeln('Ядро: ${proxyOnlyMode ? settings.core.label : 'Xray'}')
+      ..writeln('Ядро: ${proxyOnlyMode || Platform.isAndroid ? settings.core.label : 'Xray'}')
       ..writeln('Настройки: ${jsonEncode(settings.toJson())}')
       ..writeln('Состояние: ${state.name}');
     if (proxyOnlyMode && settings.core == CoreKind.singbox) {
@@ -990,6 +1088,12 @@ class VpnController extends ChangeNotifier {
             '${SingBoxProcess.available ? 'есть' : 'НЕТ'}')
         ..writeln('--- вывод sing-box ---')
         ..writeAll(SingBoxProcess.recentOutput, '\n')
+        ..writeln();
+    }
+    if (Platform.isAndroid && settings.core == CoreKind.singbox) {
+      b
+        ..writeln('--- служба sing-box ---')
+        ..writeAll(SingBoxAndroid.recentOutput, '\n')
         ..writeln();
     }
     if (Platform.isLinux) {

@@ -45,6 +45,21 @@ jobs:
           open(p, 'w').write(s)
           PY
           grep -n "minSdk\|useLegacyPackaging" android/app/build.gradle.kts
+          # flutter_singbox_vpn: убираем лишнее — плитку, автозапуск при
+          # загрузке и доступ к списку всех приложений.
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'xmlns:tools' not in s:
+              s = s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"',
+                            '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"', 1)
+          s = s.replace('<application', '<uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />\n    <application', 1)
+          rm = ''.join('        <%s android:name="com.tecclub.flutter_singbox.bg.%s" tools:node="remove" />\n' % x
+                       for x in [('service', 'TileService'), ('receiver', 'BootReceiver'), ('receiver', 'AppChangeReceiver')])
+          s = s.replace('</application>', rm + '    </application>', 1)
+          open(p, 'w').write(s)
+          PY
+          grep -n "tools" android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: flutter test
       - run: flutter build apk --release --dart-define=APP_VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9.]+).*/\1/')

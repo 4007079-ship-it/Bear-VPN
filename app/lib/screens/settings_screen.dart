@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../core_tweaks.dart';
@@ -45,7 +47,7 @@ class SettingsScreen extends StatelessWidget {
                     style: TextStyle(color: cs.onSecondaryContainer),
                   ),
                 ),
-              if (VpnController.proxyOnlyMode) ...[
+              if (VpnController.proxyOnlyMode || Platform.isAndroid) ...[
                 const _Header('Ядро'),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -69,6 +71,7 @@ class SettingsScreen extends StatelessWidget {
                             'если с Xray не подключается (например, через Wi‑Fi). '
                             'Умеет TUIC, WireGuard и HTTP-прокси; XHTTP и '
                             'AmneziaWG — нет.'
+                            '${Platform.isAndroid ? ' На телефоне работает в режиме VPN; в режиме «Прокси» — Xray.' : ''}'
                         : 'Xray — основное ядро: Reality, XHTTP, все настройки '
                             'обхода блокировок.',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),

@@ -138,4 +138,6 @@ dart pub get && dart test
 
 ## Лицензия
 
-Частный проект. Все права защищены © SMV.
+© SMV. Bear VPN распространяется по лицензии [GNU GPL v3](LICENSE): код можно использовать, изменять и распространять, если производная программа тоже открыта под GPL v3 и сохраняет указание авторства.
+
+Внутри используются ядра [Xray](https://github.com/XTLS/Xray-core) (MPL-2.0) и [sing-box](https://github.com/SagerNet/sing-box) (GPL-3.0).
