@@ -254,7 +254,9 @@ jobs:
           APP="build/macos/Build/Products/Release/Bear VPN.app"
           ls "$APP/Contents/MacOS"; lipo -archs "$APP/Contents/MacOS/Bear VPN"
           mkdir -p dmg build/dist && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname "Bear VPN" -srcfolder dmg -ov -format UDZO "build/dist/Bear-VPN-${VER}-macos.dmg"
+          # С двумя ядрами hdiutil ошибается в оценке размера — задаём с запасом
+          MB=$(( $(du -sm dmg | cut -f1) + 80 ))
+          hdiutil create -volname "Bear VPN" -srcfolder dmg -ov -format UDZO -size ${MB}m "build/dist/Bear-VPN-${VER}-macos.dmg"
           ls -la build/dist
       - uses: actions/upload-artifact@v4
         with:
