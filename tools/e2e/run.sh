@@ -156,7 +156,9 @@ for f in cfg/*.json; do
     $expect_fail && res="✅ (и должно не работать)"
   else
     res="❌"; FAILED=$((FAILED+1))
-    echo "::group::Лог $name"; { grep -vE "\[Debug\].*(dns|DNS)" "logs/$name.log" | tail -25; cat "logs/$name.curl" 2>/dev/null; } || true; echo "::endgroup::"
+    echo "::group::Лог $name"; { grep -vE "\[Debug\].*(dns|DNS)" "logs/$name.log" | tail -25; cat "logs/$name.curl" 2>/dev/null; } || true
+    if [[ "$name" == sb* ]]; then echo "-- outbound:"; jq -c '.outbounds[0]' "$f"; echo "-- сервер:"; tail -6 logs/server.log; fi
+    echo "::endgroup::"
   fi
   printf '| %s | %s | %s | %s | %s |\n' "$name" "$res" "${http:-нет}" "${t:-}" "$speed" >> "$REPORT"
   echo "$res $name http=$http t=$t speed=${speed}Mbit"
