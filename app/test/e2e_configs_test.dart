@@ -8,7 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_vless/flutter_vless.dart';
+import 'package:flutter_vless/flutter_vless.dart' hide ProxyNode, BalanceStrategy;
 import 'package:smv_link_parser/smv_link_parser.dart';
 import 'package:smv_vpn/core_tweaks.dart';
 import 'package:smv_vpn/mac_tun.dart';

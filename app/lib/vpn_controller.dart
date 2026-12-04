@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:flutter_vless/flutter_vless.dart';
+import 'package:flutter_vless/flutter_vless.dart' hide ProxyNode, BalanceStrategy;
 import 'package:smv_link_parser/smv_link_parser.dart';
 
 import 'core_tweaks.dart';
