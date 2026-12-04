@@ -100,6 +100,17 @@ jobs:
             Invoke-WebRequest "$base/$f" -OutFile "build/windows/x64/runner/Release/xray/$f"
           }
           Get-ChildItem build/windows/x64/runner/Release/xray
+      - name: Bundle sing-box
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R SagerNet/sing-box -p 'sing-box-*-windows-amd64.zip' -O sb.zip --clobber
+          Expand-Archive sb.zip -DestinationPath sbx -Force
+          $d = "build/windows/x64/runner/Release/singbox"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item (Get-ChildItem sbx -Recurse -Filter sing-box.exe | Select-Object -First 1).FullName $d
+          & "$d/sing-box.exe" version
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
@@ -155,6 +166,15 @@ jobs:
           curl -fsSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           mkdir -p $B/xray && unzip -qo xray.zip -d $B/xray xray geoip.dat geosite.dat
           chmod +x $B/xray/xray && $B/xray/xray version | head -1
+      - name: Bundle sing-box
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          B=build/linux/x64/release/bundle
+          gh release download -R SagerNet/sing-box -p 'sing-box-*-linux-amd64.tar.gz' -O sb.tgz --clobber
+          mkdir -p $B/singbox
+          tar -xzf sb.tgz --strip-components=1 -C $B/singbox --wildcards '*/sing-box'
+          chmod +x $B/singbox/sing-box && $B/singbox/sing-box version | head -1
       - name: Package (.tar.gz, .deb)
         run: installer/linux/package.sh
       - uses: actions/upload-artifact@v4
@@ -208,6 +228,15 @@ jobs:
           for z in /tmp/t2s/*.zip; do unzip -qo "$z" -d "$T"; done
           chmod +x "$T"/tun2socks-darwin-*
           ls -la "$T"; file "$T"/*
+          # sing-box — второе ядро (обе архитектуры, выбор при запуске)
+          S="$APP/Contents/Resources/singbox"; mkdir -p "$S"
+          for a in arm64 amd64; do
+            gh release download -R SagerNet/sing-box -p "sing-box-*-darwin-$a.tar.gz" -O /tmp/sb-$a.tgz --clobber
+            mkdir -p /tmp/sb-$a && tar -xzf /tmp/sb-$a.tgz --strip-components=1 -C /tmp/sb-$a
+            cp /tmp/sb-$a/sing-box "$S/sing-box-darwin-$a"
+          done
+          chmod +x "$S"/sing-box-darwin-*
+          "$S/sing-box-darwin-$(uname -m | sed 's/x86_64/amd64/')" version | head -1
           # Пересобрать подпись (ad-hoc) после добавления файлов в .app
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep "$APP" && echo "подпись ок"

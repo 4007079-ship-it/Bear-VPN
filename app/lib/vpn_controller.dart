@@ -10,6 +10,7 @@ import 'package:smv_link_parser/smv_link_parser.dart';
 import 'core_tweaks.dart';
 import 'linux_core.dart';
 import 'mac_tun.dart';
+import 'singbox_core.dart';
 import 'unix_proxy_guard.dart';
 import 'windows_proxy_guard.dart';
 
@@ -91,6 +92,7 @@ class VpnController extends ChangeNotifier {
   /// При запуске: если прошлый сеанс оставил наш системный прокси
   /// (приложение закрыли без «Отключить» или оно упало) — вернуть настройки.
   Future<void> recoverOnStartup() async {
+    if (proxyOnlyMode) await SingBoxProcess.killOrphan();
     if (Platform.isMacOS || Platform.isLinux) {
       if (Platform.isLinux) await LinuxXray.killOrphan();
       if (await UnixProxyGuard.restoreIfOurs()) {
@@ -123,6 +125,7 @@ class VpnController extends ChangeNotifier {
   /// При закрытии окна: отключиться и вернуть настройки прокси.
   Future<void> shutdown() async {
     if (Platform.isMacOS) await MacTun.down();
+    if (proxyOnlyMode) await SingBoxProcess.stop();
     final winVpn = Platform.isWindows && _activeMode == ConnectionMode.vpn;
     if (state != VpnState.disconnected) {
       try {
@@ -299,10 +302,20 @@ class VpnController extends ChangeNotifier {
     }
   }
 
+  /// Подключение идёт через sing-box (только компьютеры).
+  bool get _useSingBox => proxyOnlyMode && settings.core == CoreKind.singbox;
+  CoreKind? _activeCore;
+  int? _clashPort;
+
   Future<void> _connect(ProxyNode node) async {
     error = null;
     delayMs = null;
-    final reason = unsupportedReason(node);
+    // sing-box умеет и TUIC, WireGuard, HTTP — для него свои ограничения.
+    final reason = _useSingBox
+        ? (node.protocol == ProxyProtocol.amneziawg
+            ? 'AmneziaWG ядро sing-box не поддерживает'
+            : null)
+        : unsupportedReason(node);
     if (reason != null) {
       error = reason;
       notifyListeners();
@@ -314,6 +327,13 @@ class VpnController extends ChangeNotifier {
       _activeMode = mode;
       notifyListeners();
 
+      if (_useSingBox) {
+        _startLog.clear();
+        _activeCore = CoreKind.singbox;
+        await _connectSingBox(node);
+        return;
+      }
+      _activeCore = CoreKind.xray;
       if (!Platform.isLinux) await _init();
       final parsed = FlutterVless.parseFromURL(nodeToUri(node));
       _startLog.clear();
@@ -468,6 +488,8 @@ class VpnController extends ChangeNotifier {
       throw Exception('Для режима VPN запустите Bear VPN от имени администратора '
           '(кнопка ниже) или выберите «Системный прокси».');
     }
+    await SingBoxProcess.stop();
+    _clashPort = null;
     await _resetWindowsCore();
     await _guardRestoreIfOurs();
     await _guardRememberBefore();
@@ -529,6 +551,79 @@ class VpnController extends ChangeNotifier {
       if (state == VpnState.connecting && activeNodeId == nodeId) {
         error = 'За 25 секунд связь через сервер не появилась. '
             'Откройте «Логи» и пришлите текст.';
+        notifyListeners();
+      }
+    });
+  }
+
+  static Future<int> _freePort() async {
+    final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = s.port;
+    await s.close();
+    return port;
+  }
+
+  /// Подключение через sing-box: отдельный процесс рядом с приложением.
+  Future<void> _connectSingBox(ProxyNode node) async {
+    final vpnMode = mode == ConnectionMode.vpn;
+    if (vpnMode && !await isWindowsAdmin()) {
+      throw Exception('Для режима VPN запустите Bear VPN от имени администратора '
+          '(кнопка ниже) или выберите «Системный прокси».');
+    }
+    if (!SingBoxProcess.available) {
+      throw Exception('В этой сборке нет ядра sing-box. Скачайте свежую версию.');
+    }
+    await _resetWindowsCore();
+    await SingBoxProcess.stop();
+    await _guardRestoreIfOurs();
+    await _guardRememberBefore();
+    info = null;
+    upload = download = uploadSpeed = downloadSpeed = 0;
+    _metricsOk = false;
+    _metricsPort = null;
+
+    final mixed = await _freePort();
+    final clash = await _freePort();
+    _probePort = mixed;
+    _clashPort = clash;
+    httpPort = mixed;
+    socksPort = mixed;
+
+    final extras = <ProxyNode>[];
+    if (settings.multiServer && multiServerAvailable && poolFor != null) {
+      for (final n in poolFor!(node)) {
+        if (n.id == node.id || n.protocol == ProxyProtocol.amneziawg) continue;
+        extras.add(n);
+      }
+    }
+    _activeHosts = [node.server, for (final n in extras) n.server];
+    final config = buildSingBoxConfig(
+      node: node,
+      mixedPort: mixed,
+      clashPort: clash,
+      settings: settings,
+      extras: extras,
+      tun: vpnMode && Platform.isWindows,
+      systemProxy: Platform.isWindows && mode == ConnectionMode.systemProxy,
+      log: _startLog,
+    );
+    activeServers = 1 +
+        RegExp(r'"tag": "proxy-\d+"').allMatches(config).length;
+    _startLog.add('ядро: sing-box');
+    _startLog.add('режим подключения: ${mode.label}');
+    _startLog.add('порт HTTP/SOCKS5: $mixed, статистика: $clash');
+
+    final nodeId = node.id;
+    await SingBoxProcess.start(config);
+    _startLog.add('sing-box: запущен');
+    unawaited(_confirmByProbe(nodeId));
+    _watchdog?.cancel();
+    _watchdog = Timer(const Duration(seconds: 25), () {
+      if (state == VpnState.connecting && activeNodeId == nodeId) {
+        final out = SingBoxProcess.recentOutput.isEmpty
+            ? ''
+            : '\n${SingBoxProcess.recentOutput.last}';
+        error = 'За 25 секунд связь через сервер не появилась.$out';
         notifyListeners();
       }
     });
@@ -705,6 +800,25 @@ class VpnController extends ChangeNotifier {
     }
   }
 
+  void _applyTraffic(int up, int down) {
+    final now = DateTime.now();
+    final last = _lastSample;
+    if (last != null) {
+      final secs = now.difference(last).inMilliseconds / 1000;
+      if (secs > 0) {
+        uploadSpeed = ((up - _lastUp).clamp(0, 1 << 62) / secs).round();
+        downloadSpeed = ((down - _lastDown).clamp(0, 1 << 62) / secs).round();
+      }
+    }
+    _lastSample = now;
+    _lastUp = up;
+    _lastDown = down;
+    upload = up;
+    download = down;
+    _metricsOk = true;
+    notifyListeners();
+  }
+
   Set<String> _proxyTags = const {};
   Timer? _statsTimer;
   bool _metricsOk = false;
@@ -775,7 +889,7 @@ class VpnController extends ChangeNotifier {
   }
 
   void _startStats() {
-    if (_metricsPort == null || _statsTimer != null) return;
+    if ((_metricsPort ?? _clashPort) == null || _statsTimer != null) return;
     _lastSample = null;
     _statsTimer =
         Timer.periodic(const Duration(seconds: 1), (_) => _pollStats());
@@ -788,6 +902,14 @@ class VpnController extends ChangeNotifier {
   }
 
   Future<void> _pollStats() async {
+    final clash = _clashPort;
+    if (clash != null && _activeCore == CoreKind.singbox) {
+      if (state != VpnState.connected) return;
+      final t = await singBoxTraffic(clash);
+      if (t == null) return;
+      _applyTraffic(t.$1, t.$2);
+      return;
+    }
     final port = _metricsPort;
     if (port == null || state != VpnState.connected) return;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 1);
@@ -806,22 +928,7 @@ class VpnController extends ChangeNotifier {
           down += _i(t['downlink']);
         }
       }
-      final now = DateTime.now();
-      final last = _lastSample;
-      if (last != null) {
-        final secs = now.difference(last).inMilliseconds / 1000;
-        if (secs > 0) {
-          uploadSpeed = ((up - _lastUp).clamp(0, 1 << 62) / secs).round();
-          downloadSpeed = ((down - _lastDown).clamp(0, 1 << 62) / secs).round();
-        }
-      }
-      _lastSample = now;
-      _lastUp = up;
-      _lastDown = down;
-      upload = up;
-      download = down;
-      _metricsOk = true;
-      notifyListeners();
+      _applyTraffic(up, down);
     } catch (_) {
       // ядро ещё не подняло metrics или порт занят — попробуем позже
     } finally {
@@ -837,7 +944,9 @@ class VpnController extends ChangeNotifier {
       // поэтому ждём дольше и процесс не убиваем.
       if (Platform.isMacOS) await MacTun.down();
       final winVpn = Platform.isWindows && _activeMode == ConnectionMode.vpn;
-      if (Platform.isLinux) {
+      if (_activeCore == CoreKind.singbox) {
+        await SingBoxProcess.stop();
+      } else if (Platform.isLinux) {
         await LinuxXray.stop();
       } else {
         await _vless.stopVless().timeout(Duration(
@@ -872,8 +981,17 @@ class VpnController extends ChangeNotifier {
       ..writeln('Платформа: ${Platform.operatingSystem} '
           '${Platform.operatingSystemVersion}')
       ..writeln('Режим: ${mode.label}')
+      ..writeln('Ядро: ${proxyOnlyMode ? settings.core.label : 'Xray'}')
       ..writeln('Настройки: ${jsonEncode(settings.toJson())}')
       ..writeln('Состояние: ${state.name}');
+    if (proxyOnlyMode && settings.core == CoreKind.singbox) {
+      b
+        ..writeln('sing-box: ${SingBoxProcess.exe} — '
+            '${SingBoxProcess.available ? 'есть' : 'НЕТ'}')
+        ..writeln('--- вывод sing-box ---')
+        ..writeAll(SingBoxProcess.recentOutput, '\n')
+        ..writeln();
+    }
     if (Platform.isLinux) {
       b
         ..writeln('Ядро: ${LinuxXray.exe} — '

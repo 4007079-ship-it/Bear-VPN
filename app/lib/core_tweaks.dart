@@ -44,6 +44,15 @@ const utlsFingerprints = <(String, String)>[
 /// Отпечатки, с которыми работает Reality (проверено e2e на Xray 26).
 const realityFingerprints = ['chrome', 'firefox', 'safari'];
 
+/// Какое ядро подключает к серверу.
+enum CoreKind {
+  xray('Xray'),
+  singbox('sing-box');
+
+  final String label;
+  const CoreKind(this.label);
+}
+
 /// Включаемые настройки ядра. По умолчанию всё выключено — Bear работает
 /// как обычно.
 class CoreSettings {
@@ -71,6 +80,9 @@ class CoreSettings {
   /// Отпечаток uTLS для всех серверов с TLS/Reality (null — как в ссылке).
   String? fingerprint;
 
+  /// Ядро подключения (на компьютерах; Android пока только Xray).
+  CoreKind core;
+
   CoreSettings({
     this.fragment = false,
     this.fragmentLength = '100-200',
@@ -83,6 +95,7 @@ class CoreSettings {
     this.ipv6Traffic = true,
     this.serverIp = ServerIp.auto,
     this.fingerprint,
+    this.core = CoreKind.xray,
   });
 
   bool get anyEnabled =>
@@ -105,6 +118,7 @@ class CoreSettings {
         'ipv6_traffic': ipv6Traffic,
         'server_ip': serverIp.name,
         'fingerprint': fingerprint,
+        'core': core.name,
       };
 
   factory CoreSettings.fromJson(Map<String, Object?> j) {
@@ -129,6 +143,8 @@ class CoreSettings {
       fingerprint: utlsFingerprints.any((f) => f.$1 == j['fingerprint'])
           ? j['fingerprint'] as String
           : null,
+      core: CoreKind.values.where((e) => e.name == j['core']).firstOrNull ??
+          CoreKind.xray,
     );
   }
 

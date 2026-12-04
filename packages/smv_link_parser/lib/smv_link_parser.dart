@@ -21,3 +21,4 @@ export 'src/uri_parsers.dart'
 export 'src/uri_serializer.dart' show nodeToUri, shareUri, containsSecrets;
 export 'src/validator.dart';
 export 'src/wireguard.dart' show nodeToWgConf;
+export 'src/singbox.dart';

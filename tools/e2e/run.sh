@@ -119,10 +119,17 @@ REPORT="$W/report.md"
 printf '| Проверка | Итог | Ответ | Время, с | 5 МБ, Мбит/с |\n|---|---|---|---|---|\n' > "$REPORT"
 for f in cfg/*.json; do
   name=$(basename "$f" .json)
-  port=$(jq -r '[.inbounds[] | select(.protocol=="socks")][0].port' "$f")
   mkdir -p dbg
-  jq '.log = {"loglevel":"debug"}' "$f" > "dbg/$name.json"
-  "$XRAY" run -c "dbg/$name.json" > "logs/$name.log" 2>&1 &
+  if [[ "$name" == sb* ]]; then
+    # второе ядро — sing-box
+    port=$(jq -r '[.inbounds[] | select(.type=="mixed")][0].listen_port' "$f")
+    jq '.log = {"level":"debug","timestamp":true}' "$f" > "dbg/$name.json"
+    "$SB" run -c "dbg/$name.json" > "logs/$name.log" 2>&1 &
+  else
+    port=$(jq -r '[.inbounds[] | select(.protocol=="socks")][0].port' "$f")
+    jq '.log = {"loglevel":"debug"}' "$f" > "dbg/$name.json"
+    "$XRAY" run -c "dbg/$name.json" > "logs/$name.log" 2>&1 &
+  fi
   pid=$!
   for _ in $(seq 1 50); do
     (exec 3<>/dev/tcp/127.0.0.1/"$port") 2>/dev/null && break; sleep 0.2
@@ -140,7 +147,7 @@ for f in cfg/*.json; do
   kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
   http=${code%% *}; t=${code#* }
   works=false; [[ "$http" == 204 ]] && $dl_ok && works=true
-  expect_fail=false; [[ "$name" == *control-wrong-key* || "$name" == plain__dead ]] && expect_fail=true
+  expect_fail=false; [[ "$name" == *control-wrong-key* || "$name" == plain__dead || "$name" == sb__dead ]] && expect_fail=true
   if [[ "$name" == *info-* ]]; then
     if $works; then res="ℹ️ работает"; else res="ℹ️ не работает"; fi
     echo "::group::Лог $name"; { grep -iE "error|fail|warn" "logs/$name.log" | tail -8; } || true; echo "::endgroup::"

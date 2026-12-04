@@ -12,6 +12,7 @@ import 'package:flutter_vless/flutter_vless.dart';
 import 'package:smv_link_parser/smv_link_parser.dart';
 import 'package:smv_vpn/core_tweaks.dart';
 import 'package:smv_vpn/mac_tun.dart';
+import 'package:smv_vpn/singbox_core.dart';
 
 void main() {
   final linksPath = Platform.environment['E2E_LINKS'];
@@ -111,6 +112,28 @@ void main() {
           MacTun.patchConfig(base(node('reality-domain'))));
       write('macvpn__reality-tcp', MacTun.patchConfig(base(node('reality-tcp'))));
     }
+
+    // sing-box (второе ядро): тот же путь, что в приложении.
+    String sb(ProxyNode n, CoreSettings st, [List<ProxyNode> extra = const []]) =>
+        buildSingBoxConfig(
+            node: n, mixedPort: 20808, clashPort: 29090, settings: st, extras: extra);
+    for (final e in nodes.entries) {
+      if (e.key.contains('xhttp')) {
+        expect(() => sb(e.value, CoreSettings()),
+            throwsA(isA<SingBoxUnsupported>()));
+        continue;
+      }
+      write('sb__${e.key}', sb(e.value, CoreSettings()));
+    }
+    write('sb-fragment__reality-tcp', sb(node('reality-tcp'), CoreSettings(fragment: true)));
+    write('sb-fragment__trojan-tls', sb(node('trojan-tls'), CoreSettings(fragment: true)));
+    write('sb-fp-firefox__reality-tcp',
+        sb(node('reality-tcp'), CoreSettings(fingerprint: 'firefox')));
+    write('sb-ipv6off__reality-tcp',
+        sb(node('reality-tcp'), CoreSettings(ipv6Traffic: false)));
+    write('sb-multi__dead-first',
+        sb(node('dead'), CoreSettings(multiServer: true),
+            [node('reality-tcp-2'), node('trojan-tls'), node('hy2')]));
 
     // 4. Всё сразу.
     write(

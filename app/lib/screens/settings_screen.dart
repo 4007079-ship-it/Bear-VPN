@@ -45,6 +45,36 @@ class SettingsScreen extends StatelessWidget {
                     style: TextStyle(color: cs.onSecondaryContainer),
                   ),
                 ),
+              if (VpnController.proxyOnlyMode) ...[
+                const _Header('Ядро'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: SegmentedButton<CoreKind>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final k in CoreKind.values)
+                        ButtonSegment(value: k, label: Text(k.label)),
+                    ],
+                    selected: {s.core},
+                    onSelectionChanged: connected
+                        ? null
+                        : (v) => vpn.updateSettings((s) => s.core = v.first),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Text(
+                    s.core == CoreKind.singbox
+                        ? 'sing-box — то же ядро, что в Hiddify. Попробуйте, '
+                            'если с Xray не подключается (например, через Wi‑Fi). '
+                            'Умеет TUIC, WireGuard и HTTP-прокси; XHTTP и '
+                            'AmneziaWG — нет.'
+                        : 'Xray — основное ядро: Reality, XHTTP, все настройки '
+                            'обхода блокировок.',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  ),
+                ),
+              ],
               const _Header('Режим подключения'),
               for (final m in ConnectionMode.available)
                 ListTile(
