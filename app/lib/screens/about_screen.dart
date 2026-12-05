@@ -17,13 +17,13 @@ class AboutScreen extends StatelessWidget {
     ('Shadowsocks', 'в том числе Shadowsocks 2022'),
     ('Hysteria2', 'в том числе обфускация salamander'),
     ('SOCKS5', ''),
+    ('TUIC', 'через ядро sing-box; на Android — в режиме VPN'),
+    ('WireGuard', 'ссылки и файлы .conf; через sing-box, на Android — VPN'),
+    ('HTTP-прокси', 'через ядро sing-box; на Android — в режиме VPN'),
   ];
 
   static const _importOnly = [
     ('AmneziaWG', 'ключи vpn:// и файлы .conf'),
-    ('WireGuard', 'ссылки и файлы .conf'),
-    ('TUIC', ''),
-    ('HTTP-прокси', ''),
   ];
 
   @override

@@ -37,7 +37,7 @@
 
 **Подключение**
 - Протоколы: VLESS (Reality, XHTTP, WS, gRPC…), VMess, Trojan, Shadowsocks, Hysteria2, SOCKS.
-- Два ядра на выбор: Xray и sing-box (как в Hiddify). С sing-box работают также TUIC, WireGuard и HTTP-прокси.
+- Два ядра на выбор: Xray и sing-box (как в Hiddify). TUIC, WireGuard и HTTP-прокси Bear сам ведёт через sing-box.
 - Режимы: «Прокси» (только локальный порт), «Системный прокси» (Windows, macOS, Linux), «VPN» (весь трафик: Android; Windows и macOS — с паролем/правами администратора).
 - При отключении, закрытии и после сбоя системный прокси возвращается как был (Windows, macOS, GNOME/KDE на Linux).
 - Задержка (пинг), скорость и объём трафика, значок состояния в трее Windows.
@@ -121,7 +121,7 @@ dart pub get && dart test
 
 ## Планы
 
-- AmneziaWG и WireGuard — подключение (ключи уже разбираются).
+- AmneziaWG — подключение (ключи уже разбираются).
 - iPhone / iPad (нужен аккаунт разработчика Apple).
 - Режим VPN на Linux.
 - Перетаскивание файлов и QR в окно на Windows.
