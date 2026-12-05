@@ -95,7 +95,10 @@ String buildSingBoxConfig({
         {'type': 'local', 'tag': 'local'},
       ],
       'final': tun ? 'remote' : 'local',
-      if (!settings.ipv6Traffic) 'strategy': 'ipv4_only',
+      // VPN: в отличие от Xray, sing-box не подменяет IP назначения именем
+      // сайта, и при адресе IPv6 сервер без IPv6 рвёт соединение (Google,
+      // YouTube, Telegram на Windows). Поэтому в VPN отдаём только IPv4.
+      if (!settings.ipv6Traffic || tun) 'strategy': 'ipv4_only',
     },
     'inbounds': [
       {
