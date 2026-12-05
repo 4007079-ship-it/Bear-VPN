@@ -216,28 +216,33 @@ class PingTester extends ChangeNotifier {
     return false;
   }
 
-  /// Первый запрос — установка связи, замер — по второму (как в Hiddify).
+  /// Два запроса, каждый новым соединением (HTTP-вход Xray не держит
+  /// соединение после ответа); результат — лучший из удачных.
   static Future<int> _measure(int port) async {
-    final client = HttpClient()
-      ..findProxy = ((_) => 'PROXY 127.0.0.1:$port')
-      ..connectionTimeout = _timeout;
-    try {
-      Future<int> once() async {
+    Future<int> once() async {
+      final client = HttpClient()
+        ..findProxy = ((_) => 'PROXY 127.0.0.1:$port')
+        ..connectionTimeout = _timeout;
+      try {
         final sw = Stopwatch()..start();
         final req = await client.getUrl(Uri.parse(testUrl)).timeout(_timeout);
+        req.persistentConnection = false;
         final res = await req.close().timeout(_timeout);
         await res.drain<void>().timeout(_timeout);
-        if (res.statusCode >= 400) throw HttpException('${res.statusCode}');
+        if (res.statusCode >= 400) return -1;
         return sw.elapsedMilliseconds;
+      } catch (_) {
+        return -1;
+      } finally {
+        client.close(force: true);
       }
-
-      await once();
-      return await once();
-    } catch (_) {
-      return -1;
-    } finally {
-      client.close(force: true);
     }
+
+    final a = await once();
+    final b = await once();
+    if (a < 0) return b;
+    if (b < 0) return a;
+    return a < b ? a : b;
   }
 
   Future<void> _viaPlugin(
