@@ -138,6 +138,20 @@ class SubscriptionFetcher {
     if (uri == null || !(uri.isScheme('https') || uri.isScheme('http'))) {
       throw const FormatException('Ссылка подписки должна начинаться с https://');
     }
+    try {
+      return await _fetchFrom(uri);
+    } catch (e) {
+      // GitHub недоступен (блокировка, «белые списки») — пробуем зеркала.
+      for (final m in githubMirrors(uri)) {
+        try {
+          return await _fetchFrom(m);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  static Future<SubscriptionFetch> _fetchFrom(Uri uri) async {
     Object? lastError;
     for (final ua in _agents) {
       try {
@@ -227,3 +241,32 @@ String subscriptionError(Object e) => switch (e) {
         'Ссылка http:// без шифрования запрещена системой — нужна https://',
       _ => 'Ошибка: $e',
     };
+
+/// Копии файла с GitHub: GitLab и Codeberg (если автор держит там зеркало,
+/// как igareck/vpn-configs-for-russia), затем jsDelivr — он есть у любого
+/// публичного репозитория, но отдаёт файл с задержкой до нескольких часов.
+List<Uri> githubMirrors(Uri u) {
+  final seg = [for (final s in u.pathSegments) if (s.isNotEmpty) s];
+  List<String> rest;
+  if (u.host == 'raw.githubusercontent.com' && seg.length >= 4) {
+    rest = seg.sublist(2);
+  } else if ((u.host == 'github.com' || u.host == 'www.github.com') &&
+      seg.length >= 5 &&
+      seg[2] == 'raw') {
+    rest = seg.sublist(3);
+  } else {
+    return const [];
+  }
+  final owner = seg[0], repo = seg[1];
+  if (rest.length >= 4 && rest[0] == 'refs' && rest[1] == 'heads') {
+    rest = rest.sublist(2);
+  }
+  if (rest.length < 2) return const [];
+  final branch = rest.first;
+  final path = rest.skip(1).map(Uri.encodeComponent).join('/');
+  return [
+    Uri.parse('https://gitlab.com/$owner/$repo/-/raw/$branch/$path'),
+    Uri.parse('https://codeberg.org/$owner/$repo/raw/branch/$branch/$path'),
+    Uri.parse('https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$path'),
+  ];
+}

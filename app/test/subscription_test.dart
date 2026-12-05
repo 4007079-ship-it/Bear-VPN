@@ -61,4 +61,21 @@ void main() {
     expect(store.nodes.single.name, 'C');
     expect(store.subscriptions, isEmpty);
   });
+
+  test('ссылка GitHub → зеркала GitLab, Codeberg, jsDelivr', () {
+    final m = githubMirrors(Uri.parse(
+        'https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/BLACK_SS+All_RUS.txt'));
+    expect(m.map((u) => u.toString()), [
+      'https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_SS%2BAll_RUS.txt',
+      'https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_SS%2BAll_RUS.txt',
+      'https://cdn.jsdelivr.net/gh/igareck/vpn-configs-for-russia@main/BLACK_SS%2BAll_RUS.txt',
+    ]);
+    expect(
+        githubMirrors(Uri.parse(
+                'https://github.com/nikita29a/FreeProxyList/raw/refs/heads/main/mirror/1.txt'))
+            .first
+            .toString(),
+        'https://gitlab.com/nikita29a/FreeProxyList/-/raw/main/mirror/1.txt');
+    expect(githubMirrors(Uri.parse('https://gitverse.ru/a/b/raw/main/x.txt')), isEmpty);
+  });
 }
