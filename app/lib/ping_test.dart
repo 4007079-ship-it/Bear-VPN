@@ -21,6 +21,9 @@ class PingTester extends ChangeNotifier {
   final Map<String, int> results = {};
   final Set<String> _running = {};
 
+  /// Почему проверка не удалась целиком (для подсказки на экране).
+  String? lastError;
+
   static const testUrl = 'http://cp.cloudflare.com/generate_204';
   static const _timeout = Duration(seconds: 8);
 
@@ -30,6 +33,7 @@ class PingTester extends ChangeNotifier {
   Future<void> testAll(String key, List<ProxyNode> nodes, VpnController vpn) async {
     final s = vpn.settings;
     if (!_running.add(key)) return;
+    lastError = null;
     for (final n in nodes) {
       results.remove(n.id);
     }
@@ -92,7 +96,7 @@ class PingTester extends ChangeNotifier {
   static Map<String, dynamic> buildBatchConfig(
       List<(int port, Map<String, dynamic> outbound)> items) {
     return {
-      'log': {'loglevel': 'none'},
+      'log': {'loglevel': 'warning'},
       'inbounds': [
         for (final (i, (port, _)) in items.indexed)
           {
@@ -121,6 +125,7 @@ class PingTester extends ChangeNotifier {
 
   Future<void> _batchXray(List<ProxyNode> nodes, CoreSettings s) async {
     if (!File(_xrayExe).existsSync()) {
+      lastError = 'не найден файл ядра: $_xrayExe';
       for (final n in nodes) {
         results[n.id] = -1;
       }
@@ -138,24 +143,43 @@ class PingTester extends ChangeNotifier {
       tested.add(n);
     }
     if (items.isEmpty) return;
+    if (await _runXray(items, tested)) return;
+    // Ядро не приняло общий конфиг (обычно из-за одного «кривого» сервера) —
+    // проверяем каждый сервер своим процессом, по нескольку сразу.
+    final queue = [for (final (i, n) in tested.indexed) (items[i], n)];
+    Future<void> worker() async {
+      while (queue.isNotEmpty) {
+        final (item, n) = queue.removeAt(0);
+        if (!await _runXray([item], [n])) results[n.id] = -1;
+        notifyListeners();
+      }
+    }
 
+    await Future.wait([for (var i = 0; i < 6; i++) worker()]);
+  }
+
+  /// Запустить Xray с [items] и замерить каждый; false — ядро не запустилось.
+  Future<bool> _runXray(
+      List<(int, Map<String, dynamic>)> items, List<ProxyNode> tested) async {
     final dir = await Directory.systemTemp.createTemp('bear-ping');
     final cfg = File('${dir.path}${Platform.pathSeparator}ping.json');
     Process? p;
+    final out = <String>[];
     try {
       await cfg.writeAsString(jsonEncode(buildBatchConfig(items)), flush: true);
       if (!Platform.isWindows) await Process.run('chmod', ['600', cfg.path]);
       p = await Process.start(_xrayExe, ['run', '-c', cfg.path],
           environment: {'XRAY_LOCATION_ASSET': File(_xrayExe).parent.path});
-      p.stdout.drain<void>();
-      p.stderr.drain<void>();
+      for (final st in [p.stdout, p.stderr]) {
+        st.transform(utf8.decoder).transform(const LineSplitter()).listen((l) {
+          if (l.trim().isNotEmpty) out.add(l.trim());
+        });
+      }
       // Ждём, пока Xray откроет порты (или упадёт на чужом конфиге).
       final ready = await _waitPort(items.first.$1, p);
       if (!ready) {
-        for (final n in tested) {
-          results[n.id] = -1;
-        }
-        return;
+        lastError = out.isEmpty ? 'ядро проверки не запустилось' : out.last;
+        return false;
       }
       await Future.wait([
         for (final (i, n) in tested.indexed)
@@ -164,6 +188,10 @@ class PingTester extends ChangeNotifier {
             notifyListeners();
           }),
       ]);
+      return true;
+    } catch (e) {
+      lastError = '$e';
+      return false;
     } finally {
       p?.kill();
       try {

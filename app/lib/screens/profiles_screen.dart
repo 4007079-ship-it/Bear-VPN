@@ -489,7 +489,18 @@ class ProfileScreen extends StatelessWidget {
                       : const Icon(Icons.speed),
                   onPressed: testing
                       ? null
-                      : () => pingTester.testAll(key, nodes, vpn),
+                      : () async {
+                          await pingTester.testAll(key, nodes, vpn);
+                          if (!context.mounted) return;
+                          final ok = nodes
+                              .where((n) => (pingTester.results[n.id] ?? -1) > 0)
+                              .length;
+                          final err = pingTester.lastError;
+                          _snack(
+                              context,
+                              'Ответили $ok из ${nodes.length}'
+                              '${ok == 0 && err != null ? ' — $err' : ''}');
+                        },
                 ),
                 IconButton(
                   tooltip: 'Подключиться к самому быстрому',
@@ -545,7 +556,9 @@ Future<void> _connectFastest(BuildContext context, NodesStore store,
   final best = pingTester.fastest(nodes);
   if (!context.mounted) return;
   if (best == null) {
-    _snack(context, 'Ни один сервер не ответил');
+    final err = pingTester.lastError;
+    _snack(context,
+        'Ни один сервер не ответил${err != null ? ' — $err' : ''}');
     return;
   }
   store.select(best.id);
