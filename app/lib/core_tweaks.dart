@@ -397,3 +397,18 @@ String applyNodeFixups(String config, ProxyNode node, {List<String>? log}) {
     return config;
   }
 }
+
+/// Windows, Xray в режиме VPN: DNS отдаёт только IPv4. Адаптер VPN получает
+/// адрес IPv6, Windows идёт к сайтам по IPv6, а сервер без IPv6 рвёт такие
+/// соединения (Google, YouTube, Telegram не открываются).
+String windowsVpnIpv4Dns(String config) {
+  try {
+    final j = jsonDecode(config) as Map<String, dynamic>;
+    final dns = (j['dns'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+    dns['queryStrategy'] = 'UseIPv4';
+    j['dns'] = dns;
+    return jsonEncode(j);
+  } catch (_) {
+    return config;
+  }
+}

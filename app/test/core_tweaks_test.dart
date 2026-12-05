@@ -158,4 +158,13 @@ void main() {
     expect(fpOf('safari'), 'safari');
     expect(fpOf('ios'), isNot('ios'));
   });
+
+  test('Windows VPN (Xray): DNS только IPv4, прочие настройки DNS сохраняются', () {
+    final j = jsonDecode(windowsVpnIpv4Dns(jsonEncode({
+      'dns': {'servers': ['1.1.1.1']},
+      'outbounds': [],
+    }))) as Map<String, dynamic>;
+    expect(j['dns']['queryStrategy'], 'UseIPv4');
+    expect(j['dns']['servers'], ['1.1.1.1']);
+  });
 }
