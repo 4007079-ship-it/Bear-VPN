@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_singbox_vpn/flutter_singbox.dart';
 
 /// Android: ядро sing-box (libbox) в своей VPN-службе — как в Hiddify.
@@ -54,6 +55,17 @@ class SingBoxAndroid {
       await _sb.stopVPN().timeout(const Duration(seconds: 8));
     } catch (e) {
       _remember('остановка: $e');
+    }
+  }
+
+  /// Почему ядро sing-box не запустилось на этом телефоне (null — запустилось
+  /// или ещё не запускалось).
+  static Future<String?> initError() async {
+    try {
+      return await const MethodChannel('com.tecclub.flutter_singbox/methods')
+          .invokeMethod<String>('getInitError');
+    } catch (e) {
+      return '$e';
     }
   }
 

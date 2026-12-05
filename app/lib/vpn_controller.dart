@@ -1115,6 +1115,8 @@ class VpnController extends ChangeNotifier {
         ..writeln();
     }
     if (Platform.isAndroid && settings.core == CoreKind.singbox) {
+      final initErr = await SingBoxAndroid.initError();
+      if (initErr != null) b.writeln('ядро sing-box: $initErr');
       b
         ..writeln('--- служба sing-box ---')
         ..writeAll(SingBoxAndroid.recentOutput, '\n')
