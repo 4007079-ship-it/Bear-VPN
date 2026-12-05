@@ -428,12 +428,15 @@ class VpnController extends ChangeNotifier {
           // Android VPN: DNS телефона — через сервер (как в Hiddify).
           // Иначе запросы идут к DNS роутера/провайдера мимо туннеля, и через
           // Wi‑Fi сайты не открываются (подмена или блокировка ответов).
-          final dnsViaProxy = mode == ConnectionMode.vpn && !_dnsProxyUnsupported;
-          if (dnsViaProxy) _startLog.add('$label: DNS через сервер');
+          // VPN: DNS своим конфигом — через сервер и только IPv4 (политика
+          // плагина «proxy» отдаёт и IPv6, а сервер без IPv6 рвёт сайты).
+          final vpnDns = mode == ConnectionMode.vpn && !_dnsProxyUnsupported;
+          const dnsViaProxy = false;
+          if (vpnDns) _startLog.add('$label: DNS через сервер, только IPv4');
           await _vless
               .startVless(
                 remark: node.name,
-                config: config,
+                config: vpnDns ? androidVpnIpv4Dns(config) : config,
                 proxyOnly: mode == ConnectionMode.proxy,
                 androidDnsPolicy: dnsViaProxy
                     ? AndroidDnsPolicy.proxy

@@ -412,3 +412,19 @@ String windowsVpnIpv4Dns(String config) {
     return config;
   }
 }
+
+/// Android, Xray в режиме VPN: адреса сайтов узнаём через сервер (TCP к
+/// 1.1.1.1 по туннелю) и только IPv4. Иначе Android идёт к сайтам по IPv6,
+/// а сервер без IPv6 рвёт такие соединения (Google, YouTube, Telegram).
+String androidVpnIpv4Dns(String config) {
+  try {
+    final j = jsonDecode(config) as Map<String, dynamic>;
+    final dns = (j['dns'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+    dns['servers'] = ['tcp://1.1.1.1'];
+    dns['queryStrategy'] = 'UseIPv4';
+    j['dns'] = dns;
+    return jsonEncode(j);
+  } catch (_) {
+    return config;
+  }
+}

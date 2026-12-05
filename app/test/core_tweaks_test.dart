@@ -167,4 +167,13 @@ void main() {
     expect(j['dns']['queryStrategy'], 'UseIPv4');
     expect(j['dns']['servers'], ['1.1.1.1']);
   });
+
+  test('Android VPN (Xray): DNS через сервер и только IPv4', () {
+    final j = jsonDecode(androidVpnIpv4Dns(jsonEncode({
+      'dns': {'servers': ['localhost']},
+      'outbounds': [],
+    }))) as Map<String, dynamic>;
+    expect(j['dns']['queryStrategy'], 'UseIPv4');
+    expect(j['dns']['servers'], ['tcp://1.1.1.1']);
+  });
 }
