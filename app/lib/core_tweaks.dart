@@ -372,6 +372,7 @@ Map<String, dynamic>? _map(Map<String, dynamic> m, String key) {
 /// * Hysteria2 `obfs=salamander` → `finalmask.udp` (Xray 26+). Без этого
 ///   к серверу с обфускацией не подключиться.
 String applyNodeFixups(String config, ProxyNode node, {List<String>? log}) {
+  config = trojanRealityFix(config, node, log: log);
   final salamander = node.protocol == ProxyProtocol.hysteria2 &&
       node.obfs == 'salamander' &&
       (node.obfsPassword ?? '').isNotEmpty;
@@ -394,6 +395,37 @@ String applyNodeFixups(String config, ProxyNode node, {List<String>? log}) {
     return const JsonEncoder.withIndent('  ').convert(j);
   } catch (_) {
     log?.add('hysteria2: не удалось добавить salamander');
+    return config;
+  }
+}
+
+/// Trojan + Reality: плагин разбирает trojan-ссылку без publicKey/shortId,
+/// и Xray отказывается запускать такой конфиг. Дописываем их из ссылки.
+String trojanRealityFix(String config, ProxyNode node, {List<String>? log}) {
+  final sec = node.security;
+  if (node.protocol != ProxyProtocol.trojan ||
+      sec.type != 'reality' ||
+      (sec.publicKey ?? '').isEmpty) {
+    return config;
+  }
+  try {
+    final j = (jsonDecode(config) as Map).cast<String, dynamic>();
+    final o = ((j['outbounds'] as List).first as Map).cast<String, dynamic>();
+    final ss = _map(o, 'streamSettings') ?? (o['streamSettings'] = <String, dynamic>{});
+    final rs = _map(ss, 'realitySettings') ?? <String, dynamic>{};
+    ss['security'] = 'reality';
+    ss['realitySettings'] = rs;
+    ss.remove('tlsSettings');
+    rs['publicKey'] = sec.publicKey;
+    rs['shortId'] = sec.shortId ?? '';
+    if ((sec.spiderX ?? '').isNotEmpty) rs['spiderX'] = sec.spiderX;
+    if ((sec.fingerprint ?? '').isNotEmpty) rs['fingerprint'] = sec.fingerprint;
+    if ((sec.sni ?? '').isNotEmpty) rs['serverName'] = sec.sni;
+    (j['outbounds'] as List)[0] = o;
+    log?.add('trojan: настройки reality');
+    return const JsonEncoder.withIndent('  ').convert(j);
+  } catch (_) {
+    log?.add('trojan: не удалось дописать reality');
     return config;
   }
 }

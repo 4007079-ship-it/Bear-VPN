@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_vless/flutter_vless.dart' hide ProxyNode, BalanceStrategy;
 import 'package:smv_link_parser/smv_link_parser.dart';
 import 'package:smv_vpn/core_tweaks.dart';
 
@@ -129,6 +130,19 @@ void main() {
         ['udp'] as List;
     expect(udp.single['type'], 'salamander');
     expect(udp.single['settings']['password'], 'secret');
+  });
+
+  test('trojan reality: publicKey и shortId из ссылки попадают в конфиг', () {
+    const link = 'trojan://pw@1.2.3.4:443?type=tcp&security=reality'
+        '&pbk=PUBKEYabc&sid=ab12&sni=www.apple.com&fp=chrome#T';
+    final node = const LinkParser().parse(link).nodes.single;
+    final c = FlutterVless.parseFromURL(link).getFullConfiguration();
+    final j = jsonDecode(applyNodeFixups(c, node)) as Map<String, dynamic>;
+    final ss = (j['outbounds'] as List).first['streamSettings'];
+    expect(ss['security'], 'reality');
+    expect(ss['realitySettings']['publicKey'], 'PUBKEYabc');
+    expect(ss['realitySettings']['shortId'], 'ab12');
+    expect(ss['realitySettings']['serverName'], 'www.apple.com');
   });
 
   test('отпечаток uTLS заменяется у Reality, у Shadowsocks не появляется', () {
