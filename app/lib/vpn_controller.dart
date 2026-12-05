@@ -165,6 +165,13 @@ class VpnController extends ChangeNotifier {
     _initialized = true;
   }
 
+  /// Проверка одного сервера ядром плагина (Android, macOS) — для
+  /// «Проверить все»; текущее подключение не трогает.
+  Future<int> serverDelay(String config, String url) async {
+    await _init();
+    return _vless.getServerDelay(config: config, url: url);
+  }
+
   void _onStatus(VlessStatus s) {
     // Android: сейчас работает служба sing-box, статусы Xray не про неё.
     if (_activeCore == CoreKind.singbox && state != VpnState.disconnected) {

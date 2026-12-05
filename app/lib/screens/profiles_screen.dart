@@ -5,6 +5,7 @@ import 'package:smv_link_parser/smv_link_parser.dart';
 
 import '../import_flow.dart';
 import '../nodes_store.dart';
+import '../ping_test.dart';
 import '../subscription.dart';
 import '../vpn_controller.dart';
 import '../widgets/node_info.dart';
@@ -463,7 +464,7 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([store, vpn]),
+      listenable: Listenable.merge([store, vpn, pingTester]),
       builder: (context, _) {
         final s = sub;
         final exists = s == null || store.subscriptions.contains(s);
@@ -471,10 +472,33 @@ class ProfileScreen extends StatelessWidget {
             !exists ? const <ProxyNode>[] : (s == null ? store.manualNodes : store.nodesOf(s));
         final profile = _Profile(s, nodes);
         final cs = Theme.of(context).colorScheme;
+        final key = s?.id ?? 'manual';
+        final testing = pingTester.isTesting(key);
         return Scaffold(
           appBar: AppBar(
             title: Text(profile.name),
             actions: [
+              if (nodes.isNotEmpty) ...[
+                IconButton(
+                  tooltip: 'Проверить все серверы',
+                  icon: testing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.speed),
+                  onPressed: testing
+                      ? null
+                      : () => pingTester.testAll(key, nodes, vpn),
+                ),
+                IconButton(
+                  tooltip: 'Подключиться к самому быстрому',
+                  icon: const Icon(Icons.bolt),
+                  onPressed: testing
+                      ? null
+                      : () => _connectFastest(context, store, vpn, key, nodes),
+                ),
+              ],
               if (s != null && exists)
                 IconButton(
                   tooltip: 'Обновить',
@@ -508,6 +532,27 @@ class ProfileScreen extends StatelessWidget {
       },
     );
   }
+}
+
+/// Проверить серверы (если ещё не проверяли) и подключиться к самому быстрому.
+Future<void> _connectFastest(BuildContext context, NodesStore store,
+    VpnController vpn, String key, List<ProxyNode> nodes) async {
+  if (pingTester.fastest(nodes) == null ||
+      nodes.any((n) => !pingTester.results.containsKey(n.id))) {
+    _snack(context, 'Проверяю серверы…');
+    await pingTester.testAll(key, nodes, vpn);
+  }
+  final best = pingTester.fastest(nodes);
+  if (!context.mounted) return;
+  if (best == null) {
+    _snack(context, 'Ни один сервер не ответил');
+    return;
+  }
+  store.select(best.id);
+  if (vpn.state != VpnState.disconnected) await vpn.disconnect();
+  _snack(context,
+      'Подключаюсь: ${best.name} (${pingTester.results[best.id]} мс)');
+  await vpn.connect(best);
 }
 
 class _ServerCard extends StatelessWidget {
@@ -571,6 +616,7 @@ class _ServerCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                _PingLabel(nodeId: n.id),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Center(
@@ -588,6 +634,31 @@ class _ServerCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Результат «Проверить все»: задержка через сервер или «нет ответа».
+class _PingLabel extends StatelessWidget {
+  final String nodeId;
+  const _PingLabel({required this.nodeId});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = pingTester.results[nodeId];
+    if (d == null) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    final color = d < 0
+        ? cs.error
+        : d < 300
+            ? Colors.green
+            : d < 800
+                ? Colors.orange
+                : cs.error;
+    return Center(
+      child: Text(d < 0 ? 'нет ответа' : '$d мс',
+          style: TextStyle(
+              fontSize: 12, fontWeight: FontWeight.w600, color: color)),
     );
   }
 }
