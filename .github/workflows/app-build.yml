@@ -271,7 +271,11 @@ jobs:
           mkdir -p dmg build/dist && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
           # С двумя ядрами hdiutil ошибается в оценке размера — задаём с запасом
           MB=$(( $(du -sm dmg | cut -f1) + 80 ))
-          hdiutil create -volname "Bear VPN" -srcfolder dmg -ov -format UDZO -size ${MB}m "build/dist/Bear-VPN-${VER}-macos.dmg"
+          # hdiutil иногда отвечает «Resource busy» — повторяем
+          for i in 1 2 3; do
+            hdiutil create -volname "Bear VPN" -srcfolder dmg -ov -format UDZO -size ${MB}m "build/dist/Bear-VPN-${VER}-macos.dmg" && break
+            [ $i = 3 ] && exit 1; sleep 10
+          done
           ls -la build/dist
       - uses: actions/upload-artifact@v4
         with:
