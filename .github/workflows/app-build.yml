@@ -60,9 +60,42 @@ jobs:
           open(p, 'w').write(s)
           PY
           grep -n "tools" android/app/src/main/AndroidManifest.xml
+      - name: Release signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # Постоянный ключ: иначе каждая сборка подписана новым временным
+          # ключом и обновление не встаёт поверх старой версии.
+          if [ -z "$KS_B64" ]; then echo "нет ключа — подпись временная"; exit 0; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/bear-release.jks"
+          python3 - <<'PY'
+          import os
+          p = 'android/app/build.gradle.kts'
+          s = open(p).read()
+          ks = os.environ['RUNNER_TEMP'] + '/bear-release.jks'
+          cfg = ('    signingConfigs {\n'
+                 '        create("release") {\n'
+                 f'            storeFile = file("{ks}")\n'
+                 '            storePassword = System.getenv("KS_PASS")\n'
+                 '            keyAlias = "bear"\n'
+                 '            keyPassword = System.getenv("KS_PASS")\n'
+                 '        }\n'
+                 '    }\n')
+          s = s.replace('android {', 'android {\n' + cfg, 1)
+          assert 'signingConfig = signingConfigs.getByName("debug")' in s
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                        'signingConfig = signingConfigs.getByName("release")')
+          open(p, 'w').write(s)
+          PY
+          echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
       - run: flutter pub get
       - run: flutter test
       - run: flutter build apk --release --dart-define=APP_VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*([0-9.]+).*/\1/')
+      - name: Signing certificate
+        run: |
+          AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$AS" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E 'DN|SHA-256'
       - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-release.apk build/Bear-VPN-test.apk
       - uses: actions/upload-artifact@v4
