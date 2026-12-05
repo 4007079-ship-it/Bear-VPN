@@ -8,6 +8,7 @@ import 'package:smv_link_parser/smv_link_parser.dart';
 
 import 'core_tweaks.dart';
 import 'linux_core.dart';
+import 'singbox_core.dart';
 import 'vpn_controller.dart';
 
 /// Проверка серверов: настоящий запрос через каждый сервер (как «URL-тест»
@@ -41,18 +42,26 @@ class PingTester extends ChangeNotifier {
     }
     notifyListeners();
     try {
+      final desktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+      // TUIC, HTTP, WireGuard — через sing-box (на компьютерах).
+      final viaSingBox = [
+        for (final n in nodes)
+          if (VpnController.xrayCannot(n) && desktop && SingBoxProcess.available) n
+      ];
       final ok = [
         for (final n in nodes)
           if (VpnController.unsupportedReason(n) == null) n
       ];
       for (final n in nodes) {
-        if (!ok.contains(n)) results[n.id] = -1;
+        if (!ok.contains(n) && !viaSingBox.contains(n)) results[n.id] = -1;
       }
-      if (Platform.isWindows || Platform.isLinux) {
-        await _batchXray(ok, s);
-      } else {
-        await _viaPlugin(ok, s, vpn);
-      }
+      await Future.wait([
+        if (Platform.isWindows || Platform.isLinux)
+          _batchXray(ok, s)
+        else
+          _viaPlugin(ok, s, vpn),
+        if (viaSingBox.isNotEmpty) _batchSingBox(viaSingBox),
+      ]);
     } finally {
       _running.remove(key);
       notifyListeners();
@@ -194,6 +203,97 @@ class PingTester extends ChangeNotifier {
     } catch (e) {
       lastError = '$e';
       return false;
+    } finally {
+      p?.kill();
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  static Map<String, dynamic> buildSingBoxBatch(
+      List<(int port, SingBoxOutbound out)> items) {
+    final outbounds = <Map<String, dynamic>>[];
+    final endpoints = <Map<String, dynamic>>[];
+    for (final (i, (_, o)) in items.indexed) {
+      (o.isEndpoint ? endpoints : outbounds).add({...o.json, 'tag': 'p$i'});
+    }
+    return {
+      'log': {'level': 'warn'},
+      'dns': {
+        'servers': [
+          {'type': 'local', 'tag': 'local'}
+        ],
+      },
+      'inbounds': [
+        for (final (i, (port, _)) in items.indexed)
+          {
+            'type': 'mixed',
+            'tag': 'in$i',
+            'listen': '127.0.0.1',
+            'listen_port': port,
+          }
+      ],
+      if (endpoints.isNotEmpty) 'endpoints': endpoints,
+      'outbounds': [
+        ...outbounds,
+        {'type': 'direct', 'tag': 'direct'},
+      ],
+      'route': {
+        'rules': [
+          for (final (i, _) in items.indexed)
+            {
+              'inbound': ['in$i'],
+              'outbound': 'p$i',
+            }
+        ],
+        'final': 'direct',
+        'default_domain_resolver': 'local',
+      },
+    };
+  }
+
+  /// Как [_batchXray], но ядром sing-box (протоколы, которых нет в Xray).
+  Future<void> _batchSingBox(List<ProxyNode> nodes) async {
+    final items = <(int, SingBoxOutbound)>[];
+    final tested = <ProxyNode>[];
+    for (final n in nodes) {
+      try {
+        items.add((await _freePort(), nodeToSingBox(n)));
+        tested.add(n);
+      } catch (_) {
+        results[n.id] = -1;
+      }
+    }
+    if (items.isEmpty) return;
+    final dir = await Directory.systemTemp.createTemp('bear-ping-sb');
+    final cfg = File('${dir.path}${Platform.pathSeparator}ping.json');
+    Process? p;
+    final out = <String>[];
+    try {
+      await cfg.writeAsString(jsonEncode(buildSingBoxBatch(items)), flush: true);
+      if (!Platform.isWindows) await Process.run('chmod', ['600', cfg.path]);
+      p = await Process.start(SingBoxProcess.exe, ['run', '-c', cfg.path],
+          workingDirectory: dir.path);
+      for (final st in [p.stdout, p.stderr]) {
+        st.transform(utf8.decoder).transform(const LineSplitter()).listen((l) {
+          if (l.trim().isNotEmpty) out.add(l.trim());
+        });
+      }
+      if (!await _waitPort(items.first.$1, p)) {
+        lastError = out.isEmpty ? 'sing-box не запустился' : out.last;
+        for (final n in tested) {
+          results[n.id] = -1;
+        }
+        return;
+      }
+      await Future.wait([
+        for (final (i, n) in tested.indexed)
+          _measure(items[i].$1).then((d) {
+            results[n.id] = d;
+            notifyListeners();
+          }),
+      ]);
     } finally {
       p?.kill();
       try {

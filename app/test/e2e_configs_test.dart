@@ -49,6 +49,11 @@ void main() {
 
     // 1. Каждый сервер как есть (настройки по умолчанию).
     for (final e in nodes.entries) {
+      // TUIC и HTTP-прокси в Xray нет — их приложение ведёт через sing-box.
+      if (e.value.protocol == ProxyProtocol.tuic ||
+          e.value.protocol == ProxyProtocol.http) {
+        continue;
+      }
       write('plain__${e.key}', base(e.value));
     }
 

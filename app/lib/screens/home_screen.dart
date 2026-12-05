@@ -39,7 +39,7 @@ class HomeScreen extends StatelessWidget {
             .cast<ProxyNode?>()
             .firstWhere((_) => true, orElse: () => null);
         final unsupported =
-            selected == null ? null : VpnController.unsupportedReason(selected);
+            selected == null ? null : vpn.reasonFor(selected);
         final locked = vpn.state != VpnState.disconnected;
 
         return Scaffold(

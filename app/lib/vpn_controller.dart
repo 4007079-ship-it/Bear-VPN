@@ -323,10 +323,29 @@ class VpnController extends ChangeNotifier {
     }
   }
 
-  /// Подключение идёт через sing-box: компьютеры, а на Android — режим VPN.
-  bool get _useSingBox =>
-      settings.core == CoreKind.singbox &&
-      (proxyOnlyMode || (Platform.isAndroid && mode == ConnectionMode.vpn));
+  /// sing-box доступен: компьютеры, а на Android — режим VPN.
+  bool get _singBoxHere =>
+      proxyOnlyMode || (Platform.isAndroid && mode == ConnectionMode.vpn);
+
+  /// Протоколы, которых нет в Xray, — для них сам берём sing-box.
+  static bool xrayCannot(ProxyNode n) =>
+      n.protocol == ProxyProtocol.tuic ||
+      n.protocol == ProxyProtocol.http ||
+      n.protocol == ProxyProtocol.wireguard;
+
+  /// Подключение пойдёт через sing-box: выбран в настройках или нужен узлу.
+  bool useSingBoxFor(ProxyNode n) =>
+      _singBoxHere && (settings.core == CoreKind.singbox || xrayCannot(n));
+
+  /// Почему к узлу нельзя подключиться здесь и сейчас (null — можно).
+  String? reasonFor(ProxyNode n) {
+    if (n.protocol == ProxyProtocol.amneziawg) return unsupportedReason(n);
+    if (useSingBoxFor(n)) return null;
+    if (xrayCannot(n) && Platform.isAndroid) {
+      return 'TUIC, WireGuard и HTTP-прокси на телефоне работают в режиме VPN';
+    }
+    return unsupportedReason(n);
+  }
   CoreKind? _activeCore;
   int? _clashPort;
 
@@ -334,11 +353,8 @@ class VpnController extends ChangeNotifier {
     error = null;
     delayMs = null;
     // sing-box умеет и TUIC, WireGuard, HTTP — для него свои ограничения.
-    final reason = _useSingBox
-        ? (node.protocol == ProxyProtocol.amneziawg
-            ? 'AmneziaWG ядро sing-box не поддерживает'
-            : null)
-        : unsupportedReason(node);
+    final useSingBox = useSingBoxFor(node);
+    final reason = reasonFor(node);
     if (reason != null) {
       error = reason;
       notifyListeners();
@@ -350,7 +366,7 @@ class VpnController extends ChangeNotifier {
       _activeMode = mode;
       notifyListeners();
 
-      if (_useSingBox) {
+      if (useSingBox) {
         _startLog.clear();
         _activeCore = CoreKind.singbox;
         if (Platform.isAndroid) {
@@ -1087,7 +1103,7 @@ class VpnController extends ChangeNotifier {
       ..writeln('Платформа: ${Platform.operatingSystem} '
           '${Platform.operatingSystemVersion}')
       ..writeln('Режим: ${mode.label}')
-      ..writeln('Ядро: ${proxyOnlyMode || Platform.isAndroid ? settings.core.label : 'Xray'}')
+      ..writeln('Ядро: ${_activeCore?.label ?? (proxyOnlyMode || Platform.isAndroid ? settings.core.label : 'Xray')}')
       ..writeln('Настройки: ${jsonEncode(settings.toJson())}')
       ..writeln('Состояние: ${state.name}');
     if (proxyOnlyMode && settings.core == CoreKind.singbox) {

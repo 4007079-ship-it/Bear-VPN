@@ -80,7 +80,12 @@ cat > hy2.json <<JSON
   {"type":"hysteria2","listen":"127.0.0.1","listen_port":20009,
    "obfs":{"type":"salamander","password":"$OBFS"},
    "users":[{"password":"$PASS"}],
-   "tls":{"enabled":true,"server_name":"bear.test","certificate_path":"$W/srv.crt","key_path":"$W/srv.key"}}],
+   "tls":{"enabled":true,"server_name":"bear.test","certificate_path":"$W/srv.crt","key_path":"$W/srv.key"}},
+  {"type":"tuic","listen":"127.0.0.1","listen_port":20010,
+   "users":[{"uuid":"$UUID","password":"$PASS"}],"congestion_control":"bbr",
+   "tls":{"enabled":true,"server_name":"bear.test","alpn":["h3"],"certificate_path":"$W/srv.crt","key_path":"$W/srv.key"}},
+  {"type":"http","listen":"127.0.0.1","listen_port":20011,
+   "users":[{"username":"bear","password":"$PASS"}]}],
  "outbounds":[{"type":"direct"}]}
 JSON
 "$XRAY" run -c server.json > logs/server.log 2>&1 &
@@ -101,6 +106,8 @@ hysteria2://$PASS@127.0.0.1:20007?sni=bear.test&pcs=$PCS#hy2
 hysteria2://$PASS@127.0.0.1:20009?sni=bear.test&pcs=$PCS&obfs=salamander&obfs-password=$OBFS#hy2-obfs
 hysteria2://$PASS@127.0.0.1:20007?sni=bear.test#info-hy2-system-ca
 trojan://$PASS@127.0.0.1:20005?security=tls&sni=bear.test&type=tcp&allowInsecure=1#info-trojan-insecure
+tuic://$UUID:$PASS@127.0.0.1:20010?sni=bear.test&alpn=h3&congestion_control=bbr#tuic
+http://bear:$PASS@127.0.0.1:20011#http-proxy
 vless://$UUID@127.0.0.1:20008?security=tls&sni=bear.test&type=ws&path=%2Fvl&host=bear.test&pcs=$PCS#vless-ws-tls
 vless://$UUID@localtest.me:20001?$R&type=tcp&flow=xtls-rprx-vision#reality-domain
 vless://$UUID@127.0.0.1:29999?$R&type=tcp&flow=xtls-rprx-vision#dead
