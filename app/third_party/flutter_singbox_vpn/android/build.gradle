@@ -83,8 +83,8 @@ android {
         implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
         implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2"
         
-        // Work Manager for background tasks
-        implementation "androidx.work:work-runtime-ktx:2.9.0"
+        // Bear VPN: WorkManager не используется, а его автозапуск ронял
+        // приложение при старте (класс базы удалялся при сжатии сборки).
         
         // Testing dependencies
         testImplementation("org.jetbrains.kotlin:kotlin-test")
