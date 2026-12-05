@@ -24,9 +24,9 @@ class PingTester extends ChangeNotifier {
   /// Почему проверка не удалась целиком (для подсказки на экране).
   String? lastError;
 
-  // Google: «серверы», которые выпускают только к части сайтов (например,
-  // российские для белых списков), на нём не отвечают и не попадают в лучшие.
-  static const testUrl = 'http://www.gstatic.com/generate_204';
+  // HTTPS к Google: серверы, которые пропускают только часть сайтов или
+  // только обычный HTTP, на нём не отвечают и не попадают в лучшие.
+  static const testUrl = 'https://www.google.com/generate_204';
   static const _timeout = Duration(seconds: 8);
 
   bool isTesting(String key) => _running.contains(key);
