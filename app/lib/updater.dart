@@ -207,14 +207,7 @@ class Updater extends ChangeNotifier {
       final file = File('${(await _dir()).path}${Platform.pathSeparator}${u.file}');
       if (!await _matches(file, u.sha256!)) {
         await _cleanup();
-        await file.parent.create(recursive: true);
-        await _viaAnyRoute((c) => _fetch(c, u, file));
-        if (!await _matches(file, u.sha256!)) {
-          await _cleanup();
-          throw const _UpdateError(
-              'Файл скачался с ошибкой: контрольная сумма не совпала. '
-              'Попробуйте ещё раз.');
-        }
+        await download(u, file);
       }
       if (_cancelled) return;
       stage = UpdateStage.installing;
@@ -237,6 +230,19 @@ class Updater extends ChangeNotifier {
       stage = UpdateStage.idle;
       progress = null;
       notifyListeners();
+    }
+  }
+
+  /// Скачать файл выпуска и сверить сумму; при несовпадении файл удаляется.
+  @visibleForTesting
+  Future<void> download(UpdateInfo u, File file) async {
+    await file.parent.create(recursive: true);
+    await _viaAnyRoute((c) => _fetch(c, u, file));
+    if (!await _matches(file, u.sha256!)) {
+      await file.delete();
+      throw const _UpdateError(
+          'Файл скачался с ошибкой: контрольная сумма не совпала. '
+          'Попробуйте ещё раз.');
     }
   }
 

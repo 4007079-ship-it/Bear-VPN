@@ -5,7 +5,7 @@ name: e2e
 on:
   push:
     branches: ["**"]
-    paths: ["app/lib/**", "app/test/e2e_configs_test.dart", "packages/**", "tools/e2e/**", ".github/workflows/e2e.yml"]
+    paths: ["app/lib/**", "app/test/e2e_configs_test.dart", "app/test/updater_live_test.dart", "packages/**", "tools/e2e/**", ".github/workflows/e2e.yml"]
   workflow_dispatch:
 
 jobs:
@@ -20,6 +20,11 @@ jobs:
           cache: true
       - run: flutter pub get
         working-directory: app
+      - name: Обновление — поиск и скачивание настоящего выпуска
+        working-directory: app
+        env:
+          BEAR_LIVE: "1"
+        run: flutter test test/updater_live_test.dart
       - name: Проверка протоколов и настроек
         env:
           GH_TOKEN: ${{ github.token }}
