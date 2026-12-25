@@ -55,7 +55,7 @@ class UpdateInfo {
   final String version;
   final String notes;
 
-  /// Файл для этой системы и его сумма; null — обновление через страницу.
+  /// Файл для этой системы и его сумма.
   final String? file;
   final String? sha256;
   const UpdateInfo(
@@ -126,7 +126,11 @@ class Updater extends ChangeNotifier {
       ? 'Bear-VPN-$version-android.apk'
       : Platform.isWindows
           ? 'Bear-VPN-$version-windows-setup.exe'
-          : null;
+          : Platform.isMacOS
+              ? 'Bear-VPN-$version-macos.dmg'
+              : Platform.isLinux
+                  ? 'Bear-VPN-$version-linux-amd64.deb'
+                  : null;
 
   /// Автопроверка: при запуске и дальше раз в сутки.
   Future<void> start() async {
@@ -329,12 +333,11 @@ class Updater extends ChangeNotifier {
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode}');
     final file = fileFor(version);
-    return UpdateInfo(
-      version: version,
-      notes: notes,
-      file: file,
-      sha256: file == null ? null : sumFor(sums, file),
-    );
+    final sum = file == null ? null : sumFor(sums, file);
+    // Выпуск есть, но файла для этой системы ещё нет (macOS собирается
+    // отдельно и позже остальных) — обновления пока нет.
+    if (file != null && sum == null) return null;
+    return UpdateInfo(version: version, notes: notes, file: file, sha256: sum);
   }
 
   static String _base(String version) =>

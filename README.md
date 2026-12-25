@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-windows-setup.exe"><img src="https://img.shields.io/badge/Windows-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20%D1%83%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D1%89%D0%B8%D0%BA-FFC400?style=for-the-badge&logo=windows&logoColor=black&labelColor=0A0A0A" alt="Скачать для Windows"></a>
-  <a href="https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-macos.dmg"><img src="https://img.shields.io/badge/macOS-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20DMG-FFC400?style=for-the-badge&logo=apple&logoColor=black&labelColor=0A0A0A" alt="Скачать для macOS"></a>
+  <a href="https://github.com/4007079-ship-it/Bear-VPN/releases"><img src="https://img.shields.io/badge/macOS-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20DMG-FFC400?style=for-the-badge&logo=apple&logoColor=black&labelColor=0A0A0A" alt="Скачать для macOS"></a>
   <a href="https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-linux-amd64.deb"><img src="https://img.shields.io/badge/Linux-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20DEB-FFC400?style=for-the-badge&logo=linux&logoColor=black&labelColor=0A0A0A" alt="Скачать для Linux"></a>
   <a href="https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-android.apk"><img src="https://img.shields.io/badge/Android-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK-FFC400?style=for-the-badge&logo=android&logoColor=black&labelColor=0A0A0A" alt="Скачать для Android"></a>
 </p>
@@ -59,7 +59,7 @@
 |---|---|---|
 | Windows 10/11 (64 бит) | [Установщик `.exe`](https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-windows-setup.exe) | Запустите и следуйте шагам. Ярлык появится в меню «Пуск». |
 | Windows без установки | [Архив `.zip`](https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-windows-x64.zip) | Распакуйте целиком и запустите `BearVPN.exe` (папка `xray` — рядом). |
-| macOS 13+ (Apple Silicon и Intel) | [Образ `.dmg`](https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-macos.dmg) | Перетащите Bear VPN в «Программы». Первый запуск — см. ниже. |
+| macOS 13+ (Apple Silicon и Intel) | [Образ `.dmg`](https://github.com/4007079-ship-it/Bear-VPN/releases) | Перетащите Bear VPN в «Программы». Первый запуск — см. ниже. |
 | Linux: Ubuntu 22.04+, Debian 12+, Mint 21+ | [Пакет `.deb`](https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-linux-amd64.deb) | `sudo apt install ./Bear-VPN-linux-amd64.deb` — появится в меню программ. |
 | Linux без установки (x64) | [Архив `.tar.gz`](https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-linux-x64.tar.gz) | Распакуйте и запустите `Bear-VPN/bear-vpn`. |
 | Android 6.0+ | [Файл `.apk`](https://github.com/4007079-ship-it/Bear-VPN/releases/latest/download/Bear-VPN-android.apk) | Откройте файл на телефоне, разрешите установку из этого источника. |

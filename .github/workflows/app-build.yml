@@ -343,7 +343,8 @@ jobs:
 
   release:
     if: github.event_name == 'release'
-    needs: [android, windows, linux, macos]
+    # macOS не ждём: машин GitHub для неё часто не хватает, см. release-macos
+    needs: [android, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -365,12 +366,10 @@ jobs:
           cp "out/Bear-VPN-${VER}-windows-setup.exe" out/Bear-VPN-windows-setup.exe
           cp "out/Bear-VPN-${VER}-windows-x64.zip" out/Bear-VPN-windows-x64.zip
           cp dist/Bear-VPN-linux/* out/
-          cp dist/Bear-VPN-macos/* out/
           cp "out/Bear-VPN-${VER}-linux-x64.tar.gz" out/Bear-VPN-linux-x64.tar.gz
           cp "out/Bear-VPN-${VER}-linux-amd64.deb" out/Bear-VPN-linux-amd64.deb
-          cp "out/Bear-VPN-${VER}-macos.dmg" out/Bear-VPN-macos.dmg
-          (cd out && sha256sum * > SHA256SUMS.txt)
-          ls -la out
+          (cd out && sha256sum * > ../SHA256SUMS.txt)
+          ls -la out; cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           name: Bear VPN ${{ github.ref_name }}
@@ -378,3 +377,33 @@ jobs:
           # Как отмечено при публикации: обычный релиз становится «Latest»
           prerelease: ${{ github.event.release.prerelease }}
           files: out/*
+      # Суммы — последними: по ним Bear понимает, что файлы уже на месте
+      - name: Checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
+
+  # Файл для macOS добавляется к выпуску, когда соберётся
+  release-macos:
+    if: github.event_name == 'release'
+    needs: [release, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Bear-VPN-macos
+          path: out
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          cp "out/Bear-VPN-${VER}-macos.dmg" out/Bear-VPN-macos.dmg
+          gh release upload "$GITHUB_REF_NAME" out/*.dmg --clobber
+          gh release download "$GITHUB_REF_NAME" -p SHA256SUMS.txt -O old.txt
+          { grep -v 'macos\.dmg$' old.txt; (cd out && sha256sum *.dmg); } > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$GITHUB_REF_NAME" SHA256SUMS.txt --clobber
