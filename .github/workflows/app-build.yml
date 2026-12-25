@@ -6,7 +6,7 @@ name: app-build
 
 on:
   push:
-    paths: ["app/**", "packages/**", ".github/workflows/app-build.yml"]
+    paths: ["app/**", "packages/**", ".github/workflows/app-build.yml", "tools/e2e/xray_version.txt"]
     # Только ветки: при одном фильтре по тегам GitHub перестаёт запускать
     # сборку для веток. Релизы собираются по событию release ниже.
     branches: ["**"]
@@ -109,6 +109,14 @@ jobs:
         run: |
           AS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$AS" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E 'DN|SHA-256'
+      - name: Check update installer in APK
+        run: |
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT" dump permissions "$APK" | grep REQUEST_INSTALL_PACKAGES
+          "$AAPT" dump xmltree --file AndroidManifest.xml "$APK" > /tmp/manifest.txt
+          grep -F 'com.smv.smv_vpn.UpdateProvider' /tmp/manifest.txt
+          grep -F 'com.smv.smv_vpn.update' /tmp/manifest.txt
       - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-release.apk build/Bear-VPN-test.apk
       - uses: actions/upload-artifact@v4
@@ -153,7 +161,10 @@ jobs:
       - name: Bundle Xray core (system proxy mode)
         shell: pwsh
         run: |
-          Invoke-WebRequest https://github.com/XTLS/Xray-core/releases/latest/download/Xray-windows-64.zip -OutFile xray.zip
+          # Версия закреплена: новые выпуски Xray меняют формат конфига
+          # (26.12 убрал settings.vnext). Менять — после прохождения e2e.
+          $xv = (Get-Content ../tools/e2e/xray_version.txt -Raw).Trim()
+          Invoke-WebRequest "https://github.com/XTLS/Xray-core/releases/download/v$xv/Xray-windows-64.zip" -OutFile xray.zip
           Expand-Archive xray.zip -DestinationPath build/windows/x64/runner/Release/xray -Force
           # Для режима VPN (TUN): tun2socks и драйвер wintun из примера плагина
           $base = 'https://github.com/XIIIFOX/flutter_vless/raw/main/example/windows/xray'
@@ -224,7 +235,8 @@ jobs:
       - name: Bundle Xray core
         run: |
           B=build/linux/x64/release/bundle
-          curl -fsSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          XV=$(cat ../tools/e2e/xray_version.txt)  # закреплена, см. сборку Windows
+          curl -fsSL -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/v$XV/Xray-linux-64.zip"
           mkdir -p $B/xray && unzip -qo xray.zip -d $B/xray xray geoip.dat geosite.dat
           chmod +x $B/xray/xray && $B/xray/xray version | head -1
       - name: Bundle sing-box
