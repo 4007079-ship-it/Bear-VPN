@@ -52,6 +52,8 @@ Name: "{autodesktop}\Bear VPN"; Filename: "{app}\BearVPN.exe"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\BearVPN.exe"; Description: "{cm:LaunchProgram,Bear VPN}"; Flags: nowait postinstall skipifsilent
+; Обновление из самой программы идёт с /SILENT — открыть её снова.
+Filename: "{app}\BearVPN.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 ; Если ядро осталось после аварийного завершения — остановить его.

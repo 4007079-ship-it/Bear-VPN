@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../updater.dart';
 import '../widgets/logo.dart';
-
-/// Версия подставляется при сборке: --dart-define=APP_VERSION=x.y.z
-const appVersion = String.fromEnvironment('APP_VERSION');
+import '../widgets/update_card.dart';
 
 /// «О программе»: автор и поддерживаемые протоколы.
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key});
+  final Updater updater;
+  const AboutScreen({super.key, required this.updater});
 
   static const _connect = [
     ('VLESS', 'Reality, XHTTP, WebSocket, gRPC, TCP + TLS'),
@@ -101,6 +101,8 @@ class AboutScreen extends StatelessWidget {
               ],
             ),
           ]),
+          const SizedBox(height: 16),
+          UpdateCard(updater: updater),
           header('Автор'),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,

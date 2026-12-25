@@ -899,6 +899,9 @@ class VpnController extends ChangeNotifier {
   int? _metricsPort;
   int? _probePort;
 
+  /// HTTP-вход ядра, пока VPN подключён (для проверки обновлений).
+  int? get localProxyPort => state == VpnState.connected ? _probePort : null;
+
   /// Запрос через ядро (наш HTTP-вход) → задержка в мс или -1.
   Future<int> _probeOnce() async {
     final port = _probePort;

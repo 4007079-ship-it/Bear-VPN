@@ -36,12 +36,15 @@ jobs:
           flutter create --platforms=android --org com.smv --project-name smv_vpn .
           sed -i 's/android:label="smv_vpn"/android:label="Bear VPN"/' android/app/src/main/AndroidManifest.xml
           cp -r branding/android/res/. android/app/src/main/res/
+          # Установка обновлений из приложения (lib/updater.dart)
+          cp branding/android/kotlin/*.kt android/app/src/main/kotlin/com/smv/smv_vpn/
           # flutter_vless: minSdk 23 и распаковка нативных библиотек (xray, tun2socks)
           python3 - <<'PY'
           p = 'android/app/build.gradle.kts'
           s = open(p).read()
           s = s.replace('minSdk = flutter.minSdkVersion', 'minSdk = maxOf(23, flutter.minSdkVersion)')
           s = s.replace('android {', 'android {\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }', 1)
+          s += '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n'
           open(p, 'w').write(s)
           PY
           grep -n "minSdk\|useLegacyPackaging" android/app/build.gradle.kts
@@ -53,10 +56,20 @@ jobs:
           if 'xmlns:tools' not in s:
               s = s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"',
                             '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"', 1)
-          s = s.replace('<application', '<uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />\n    <application', 1)
+          s = s.replace('<application', '<uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application', 1)
           rm = ''.join('        <%s android:name="com.tecclub.flutter_singbox.bg.%s" tools:node="remove" />\n' % x
                        for x in [('service', 'TileService'), ('receiver', 'BootReceiver'), ('receiver', 'AppChangeReceiver')])
-          s = s.replace('</application>', rm + '    </application>', 1)
+          upd = '''        <provider
+                      android:name=".UpdateProvider"
+                      android:authorities="${applicationId}.update"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/update_paths" />
+                  </provider>
+          '''
+          s = s.replace('</application>', rm + upd + '    </application>', 1)
           open(p, 'w').write(s)
           PY
           grep -n "tools" android/app/src/main/AndroidManifest.xml

@@ -6,15 +6,22 @@ import 'screens/logs_screen.dart';
 import 'screens/about_screen.dart';
 import 'screens/profiles_screen.dart';
 import 'screens/settings_screen.dart';
+import 'updater.dart';
 import 'vpn_controller.dart';
 import 'widgets/logo.dart';
 import 'widgets/traffic_card.dart';
+import 'widgets/update_card.dart';
 
 /// Каркас: боковое меню на широком экране (Windows), нижнее — на телефоне.
 class AppShell extends StatefulWidget {
   final NodesStore store;
   final VpnController vpn;
-  const AppShell({super.key, required this.store, required this.vpn});
+  final Updater updater;
+  const AppShell(
+      {super.key,
+      required this.store,
+      required this.vpn,
+      required this.updater});
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -37,8 +44,16 @@ class _AppShellState extends State<AppShell> {
         1 => ProfilesScreen(store: widget.store, vpn: widget.vpn),
         2 => SettingsScreen(vpn: widget.vpn),
         3 => LogsScreen(vpn: widget.vpn),
-        _ => const AboutScreen(),
+        _ => AboutScreen(updater: widget.updater),
       };
+
+  Widget _updateBanner() => UpdateBanner(
+        updater: widget.updater,
+        onUpdate: () {
+          setState(() => _index = _items.length - 1);
+          widget.updater.install();
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -46,15 +61,21 @@ class _AppShellState extends State<AppShell> {
     if (!wide) {
       return Scaffold(
         body: _page(false),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: [
-            for (final (icon, label) in _items)
-              NavigationDestination(
-                  icon: Icon(icon),
-                  // На телефоне «О программе» не помещается в одну строку.
-                  label: label == 'О программе' ? 'Инфо' : label),
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _updateBanner(),
+            NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: [
+                for (final (icon, label) in _items)
+                  NavigationDestination(
+                      icon: Icon(icon),
+                      // На телефоне «О программе» не помещается в одну строку.
+                      label: label == 'О программе' ? 'Инфо' : label),
+              ],
+            ),
           ],
         ),
       );
@@ -100,7 +121,12 @@ class _AppShellState extends State<AppShell> {
               ],
             ),
           ),
-          Expanded(child: _page(true)),
+          Expanded(
+            child: Column(children: [
+              Expanded(child: _page(true)),
+              _updateBanner(),
+            ]),
+          ),
         ],
       ),
     );

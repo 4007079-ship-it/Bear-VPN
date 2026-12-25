@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'nodes_store.dart';
 import 'app_shell.dart';
 import 'tray.dart';
+import 'updater.dart';
 import 'widgets/logo.dart';
 import 'vpn_controller.dart';
 
@@ -69,6 +70,10 @@ class SmvApp extends StatefulWidget {
 class _SmvAppState extends State<SmvApp> {
   late final AppLifecycleListener _lifecycle;
   Timer? _subsTimer;
+  late final Updater _updater = Updater(
+    localProxyPort: () => vpn.localProxyPort,
+    beforeInstall: () => vpn.shutdown(),
+  );
 
   NodesStore get store => widget.store;
   VpnController get vpn => widget.vpn;
@@ -81,6 +86,7 @@ class _SmvAppState extends State<SmvApp> {
       unawaited(store.refreshDue());
       _subsTimer = Timer.periodic(
           const Duration(minutes: 15), (_) => unawaited(store.refreshDue()));
+      unawaited(_updater.start());
     }
     // Закрытие окна: сначала отключаемся и возвращаем настройки прокси.
     _lifecycle = AppLifecycleListener(
@@ -97,6 +103,7 @@ class _SmvAppState extends State<SmvApp> {
   @override
   void dispose() {
     _subsTimer?.cancel();
+    _updater.dispose();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -134,7 +141,7 @@ class _SmvAppState extends State<SmvApp> {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.dark,
-      home: AppShell(store: store, vpn: vpn),
+      home: AppShell(store: store, vpn: vpn, updater: _updater),
     );
   }
 }
