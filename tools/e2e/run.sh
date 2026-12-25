@@ -11,7 +11,7 @@ rm -rf "$W" && mkdir -p "$W/bin" "$W/cfg" "$W/logs"
 cd "$W"
 
 echo "::group::Ядра"
-XRAY_VERSION=$(cat "$(git rev-parse --show-toplevel)/tools/e2e/xray_version.txt")
+XRAY_VERSION=$(cat "$ROOT/tools/e2e/xray_version.txt")
 curl -fsSL -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/v$XRAY_VERSION/Xray-linux-64.zip"
 unzip -qo xray.zip -d bin xray geoip.dat geosite.dat
 gh release download -R SagerNet/sing-box -p 'sing-box-*-linux-amd64.tar.gz' -O sb.tgz
